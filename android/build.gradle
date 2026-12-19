@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '9.0.1' }
+def serverAddress = System.getenv('JALRITA_APP_URL') ?: ''
+if (serverAddress) {
+ def uri = new URI(serverAddress)
+ if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/']) || uri.host in ['localhost','127.0.0.1','your-jalrita-server'] || uri.host.endsWith('.invalid') || uri.host in ['example.com','example.org','example.net']) {
+  throw new GradleException('JALRITA_APP_URL must be the actual HTTPS server origin.')
+ }
+ serverAddress = serverAddress.replaceAll('/+$', '')
+}
+android {
+ namespace 'org.jalrita.app'
+ compileSdk 35
+ defaultConfig { applicationId 'org.jalrita.app'; minSdk 26; targetSdk 35; versionCode 3; versionName '2.0.1'; buildConfigField 'String','SERVER_URL',groovy.json.JsonOutput.toJson(serverAddress) }
+ buildFeatures { buildConfig true }
+ sourceSets { main { manifest.srcFile 'ConnectedManifest.xml'; java.srcDirs=['connected']; res.srcDirs=['res'] } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ signingConfigs { release { storeFile file(System.getenv('JALRITA_KEYSTORE') ?: 'release.keystore'); storePassword System.getenv('JALRITA_STORE_PASSWORD'); keyAlias 'jalrita'; keyPassword System.getenv('JALRITA_STORE_PASSWORD') } }
+ buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+}
+tasks.configureEach {
+ if (name == 'preReleaseBuild') {
+  doFirst { if (!serverAddress) throw new GradleException('Release blocked: set JALRITA_APP_URL to the deployed HTTPS backend. An empty setup-screen APK cannot be released.') }
+ }
+}
+dependencies {
+ implementation 'androidx.credentials:credentials:1.5.0'
+ implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+ implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}
